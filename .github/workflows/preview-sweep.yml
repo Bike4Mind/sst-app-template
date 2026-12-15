@@ -1,0 +1,69 @@
+# Nightly backstop for preview-cleanup.yml. That workflow only fires when a PR
+# closes, so a cleanup that failed or never ran leaves its pr<N> stage behind.
+# The sweep removes stages whose PR is closed, or open and idle for 72 hours.
+# Manual runs default to a dry run: they list what would go and remove nothing.
+name: Preview sweep
+on:
+  schedule:
+    - cron: '17 8 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Report decisions only; remove nothing.
+        type: boolean
+        default: true
+
+concurrency:
+  group: preview-sweep
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  # The bucket name is the account's own, so it is read from the SST bootstrap
+  # parameter at run time instead of being committed here.
+  state-bucket:
+    name: Resolve SST state bucket
+    if: __PREVIEWS__
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: preview_cleanup
+    permissions:
+      id-token: write
+    outputs:
+      bucket: ${{ steps.resolve.outputs.bucket }}
+    steps:
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-east-2
+          role-session-name: GitHubActions-${{ github.run_id }}-sweep-bucket
+      - name: Resolve
+        id: resolve
+        run: |
+          set -euo pipefail
+          BUCKET=$(aws ssm get-parameter --name /sst/bootstrap \
+            --query Parameter.Value --output text | jq -r .state)
+          if [ -z "$BUCKET" ] || [ "$BUCKET" = "null" ]; then
+            echo "::error::Could not resolve the SST state bucket from /sst/bootstrap"
+            exit 1
+          fi
+          echo "bucket=$BUCKET" >> "$GITHUB_OUTPUT"
+
+  sweep:
+    needs: state-bucket
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: write
+    uses: __WORKFLOW_TEMPLATES_SWEEP_REF__
+    with:
+      sst_app: __APP_NAME__
+      state_bucket: ${{ needs.state-bucket.outputs.bucket }}
+      pnpm_version: 10.34.1
+      ttl_hours: 72
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+    secrets:
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      B4M_CI_BOT_PRIVATE_KEY: ${{ secrets.B4M_CI_BOT_PRIVATE_KEY }}

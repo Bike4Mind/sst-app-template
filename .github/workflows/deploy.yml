@@ -25,6 +25,9 @@ jobs:
       prod_env: production
       prod_branch: main
       previews: __PREVIEWS__
+      # A preview borrows what bills while idle and runs no crons or alarms.
+      # The shared workflow refuses a preview deploy that breaks this.
+      preview_guard: 'mandatory'
       preview_domain: __PREVIEW_DOMAIN__
       staging_url: https://__STAGING_DOMAIN__
       pnpm_version: 10.34.1
