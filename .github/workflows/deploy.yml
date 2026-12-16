@@ -8,11 +8,15 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
+# A reusable workflow cannot ask for more than its caller grants, and a job it
+# skips still counts, so this lists everything the shared workflow's jobs name.
 permissions:
   id-token: write
   contents: read
   pull-requests: write
   deployments: write
+  actions: read
+  checks: read
 
 jobs:
   deploy:

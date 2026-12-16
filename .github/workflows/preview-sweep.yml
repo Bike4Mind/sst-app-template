@@ -57,6 +57,7 @@ jobs:
       id-token: write
       contents: read
       pull-requests: write
+      deployments: write
     uses: __WORKFLOW_TEMPLATES_SWEEP_REF__
     with:
       sst_app: __APP_NAME__
