@@ -25,6 +25,18 @@ export default $config({
     // only owns staging.<sub>.<domain>), so preview hosts hang off __STAGING_DOMAIN__
     const domain =
       TIER === 'production' ? '__DOMAIN__' : TIER === 'staging' ? '__STAGING_DOMAIN__' : `${$app.stage}.__STAGING_DOMAIN__`;
+    // A function that sets no log retention gets one here. SST's own default is a month.
+    $transform(sst.aws.Function, args => {
+      args.logging = $output(args.logging).apply(logging =>
+        logging === false || logging?.logGroup || logging?.retention
+          ? logging
+          : { ...logging, retention: TIER === 'production' ? '1 month' : '1 week' },
+      );
+    });
     new sst.aws.Nextjs('Web', { domain });
+    // Crons, queue consumers, alarms and dashboards go on permanent stages only:
+    //   if (TIER !== 'preview') new sst.aws.Cron('Nightly', { ... });
+    // A preview that creates one, or anything that bills while idle, is refused
+    // by preview_guard in .github/workflows/deploy.yml.
   },
 });
